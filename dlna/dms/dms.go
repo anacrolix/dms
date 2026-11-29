@@ -927,6 +927,12 @@ func (server *Server) initMux(mux *http.ServeMux) {
 			http.Error(w, "transcodes disabled", http.StatusNotFound)
 			return
 		}
+		// The transcoder reads the real filesystem, so only hand it files that
+		// exist under the media root as seen through server.FS.
+		if fi, err := fs.Stat(server.FS, filePath); err != nil || !fi.Mode().IsRegular() {
+			http.Error(w, "no such object", http.StatusNotFound)
+			return
+		}
 		spec, ok := transcodes[k]
 		if !ok {
 			http.Error(w, fmt.Sprintf("bad transcode spec key: %s", k), http.StatusBadRequest)

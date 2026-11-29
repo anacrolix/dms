@@ -6,11 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+---
+
+## [v1.9.0] — 2026-11-29
+
+### Security
+- Fix path traversal in the `/res` transcode endpoint and `/icon` ([GHSA-h5jq-gj49-prj7](https://github.com/anacrolix/dms/security/advisories/GHSA-h5jq-gj49-prj7)). Since v1.8.0, a `?path=` containing `..` was not confined to the media root, and ffmpeg and ffmpegthumbnailer read the real filesystem. Any client that could reach the HTTP port could stream a transcoded media file from anywhere the dms process can read (for example `/res?path=../private/clip.mp4&transcode=web`), and error messages showed whether arbitrary files exist. Client paths are now clamped to the media root, and transcodes only run on regular files that exist under it (#200). Only v1.8.0 is affected.
+
 ### Added
-- `InterfaceAddrs` option on `ssdp.Server` and `dms.Server` to override how interface addresses are looked up, so SSDP works where `net.Interface.Addrs` is denied (e.g. Android 11+)
+- `InterfaceAddrs` option on `ssdp.Server` and `dms.Server` to override how interface addresses are looked up, so SSDP works where `net.Interface.Addrs` is denied (e.g. Android 11+) (#195)
+- `.ts` files are registered as `video/mp2t`, so MPEG-TS files stay browsable (#192)
 
 ### Fixed
+- Thumbnails (`/icon`) are resolved against the media root, not the working directory (#200)
+- External subtitles are served when the working directory differs from `-path` (#193)
+- `.dms.json` dynamic streams are found when the working directory differs from the media path (#188)
+- ffprobe works with IPv6-only HTTP listener addresses (#186)
 - SSDP no longer panics when interface addresses can't be read while answering an M-SEARCH
+- SSDP M-SEARCH responses skip link-local IPv6 addresses, which clients such as VLC can't use without a zone (#198)
+- SSDP sets the multicast TTL on IPv4 sockets (#196)
+- Build on OpenBSD (#185)
+
+### Changed
+- CI moved from CircleCI to GitHub Actions (#189, #190)
 
 ---
 
@@ -180,7 +198,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Go modules support
 - Initial tagged release
 
-[Unreleased]: https://github.com/anacrolix/dms/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/anacrolix/dms/compare/v1.9.0...HEAD
+[v1.9.0]: https://github.com/anacrolix/dms/compare/v1.8.0...v1.9.0
 [v1.8.0]: https://github.com/anacrolix/dms/compare/v1.7.2...v1.8.0
 [v1.7.2]: https://github.com/anacrolix/dms/compare/v1.7.1...v1.7.2
 [v1.7.1]: https://github.com/anacrolix/dms/compare/v1.7.0...v1.7.1
