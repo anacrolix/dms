@@ -2,45 +2,87 @@ package dms
 
 import (
 	"bytes"
+	"io"
+	"io/fs"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+	"time"
 )
 
-type safeFilePathTestCase struct {
-	root, given, expected string
-}
-
 func TestSafeFilePath(t *testing.T) {
-	var cases []safeFilePathTestCase
+	cases := []struct{ given, expected string }{
+		{"", "."},
+		{"/", "."},
+		{"..", "."},
+		{"..//", "."},
+		{"./", "."},
+		{"/precious", "precious"},
+		{"///precious", "precious"},
+		{"../etc/passwd", "etc/passwd"},
+		{"../../../../etc/passwd", "etc/passwd"},
+		{"/../etc/passwd", "etc/passwd"},
+		{"a/../../b", "b"},
+		{"./world", "world"},
+		{"a/b/../c.mp4", "a/c.mp4"},
+	}
 	if runtime.GOOS == "windows" {
-		cases = []safeFilePathTestCase{
-			{"c:", "/", "c:\\"},
-			{"c:", "/test", "c:\\test"},
-			{"c:\\", "/", "c:\\"},
-			{"c:\\", "/test", "c:\\test"},
-			{"c:\\hello", "../windows", "c:\\windows"},
-			{"c:\\hello", "/../windows", "c:\\hello\\windows"},
-			{"c:\\hello", "/", "c:\\hello"},
-			{"c:\\hello", "./world", "c:\\hello\\world"},
-			{"c:\\hello", "/", "c:\\hello"},
-			// These two ones are invalid but, as this actually prevents to serve them, it is fine
-			{"c:\\foo", "c:/windows/", "c:\\foo\\c:\\windows"},
-			{"c:\\foo", "e:/", "c:\\foo\\e:"},
+		cases = append(cases, []struct{ given, expected string }{
+			{`..\windows`, "windows"},
+			{`\..\..\windows\win.ini`, "windows/win.ini"},
+		}...)
+	}
+	for _, c := range cases {
+		a := safeFilePath(c.given)
+		if a != c.expected {
+			t.Errorf("expected %q from %q but got %q", c.expected, c.given, a)
 		}
-	} else {
-		cases = []safeFilePathTestCase{
-			{"/", "..", "/"},
-			{"/hello", "..//", "/"},
-			{"./", "/precious", "precious"},
-			{".", "///precious", "precious"},
+		if !fs.ValidPath(a) {
+			t.Errorf("safeFilePath(%q) = %q is not a valid fs.FS path", c.given, a)
 		}
 	}
-	t.Logf("running %d test cases", len(cases))
-	for _, _case := range cases {
-		a := safeFilePath(_case.root, _case.given)
-		if a != _case.expected {
-			t.Errorf("expected %q from %q and %q but got %q", _case.expected, _case.root, _case.given, a)
+}
+
+// Transcode requests must not reach files outside the media root, since the
+// transcoder reads the real filesystem rather than Server.FS.
+func TestTranscodePathTraversal(t *testing.T) {
+	root := t.TempDir()
+	var gotPath string
+	transcodes["test-capture"] = transcodeSpec{
+		mimeType: "video/mpeg",
+		Transcode: func(path string, start, length time.Duration, stderr io.Writer) (io.ReadCloser, error) {
+			gotPath = path
+			return io.NopCloser(strings.NewReader("")), nil
+		},
+	}
+	defer delete(transcodes, "test-capture")
+	srv := &Server{
+		FS:           os.DirFS(root),
+		rootPath:     root,
+		FFProbeCache: dummyFFProbeCache{},
+	}
+	mux := http.NewServeMux()
+	srv.initMux(mux)
+	for _, given := range []string{
+		"../secret.mp4",
+		"../../../../etc/passwd",
+		"/../../etc/passwd",
+		"a/../../../etc/passwd",
+	} {
+		gotPath = ""
+		req := httptest.NewRequest("GET", resPath+"?transcode=test-capture&path="+url.QueryEscape(given), nil)
+		mux.ServeHTTP(httptest.NewRecorder(), req)
+		if gotPath == "" {
+			continue
+		}
+		rel, err := filepath.Rel(root, gotPath)
+		if err != nil || !filepath.IsLocal(rel) {
+			t.Errorf("path %q transcoded %q, outside root %q", given, gotPath, root)
 		}
 	}
 }
