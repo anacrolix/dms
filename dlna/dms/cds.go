@@ -498,6 +498,16 @@ func (me *contentDirectoryService) isOfInterest(
 	cdsObject object,
 	fileInfo fs.FileInfo,
 ) (ret bool, err error) {
+	return me.isOfInterestBelow(cdsObject, fileInfo, nil)
+}
+
+// isOfInterestBelow is isOfInterest for an entry found while searching the
+// directories in ancestors, which is used to stop at symlink loops.
+func (me *contentDirectoryService) isOfInterestBelow(
+	cdsObject object,
+	fileInfo fs.FileInfo,
+	ancestors []fs.FileInfo,
+) (ret bool, err error) {
 	entryFilePath := cdsObject.FilePath()
 	ignored, err := me.IgnorePath(entryFilePath)
 	if err != nil {
@@ -512,7 +522,7 @@ func (me *contentDirectoryService) isOfInterest(
 	}
 
 	if fileInfo.IsDir() {
-		hasChildren, err := me.objectHasChildren(cdsObject, fileInfo)
+		hasChildren, err := me.objectHasChildrenBelow(cdsObject, fileInfo, ancestors)
 		return hasChildren, err
 	}
 	if !fileInfo.Mode().IsRegular() {
@@ -558,9 +568,28 @@ func (me *contentDirectoryService) objectHasChildren(
 	cdsObject object,
 	fileInfo fs.FileInfo,
 ) (ret bool, err error) {
+	return me.objectHasChildrenBelow(cdsObject, fileInfo, nil)
+}
+
+// objectHasChildrenBelow is objectHasChildren for a directory found while
+// searching the directories in ancestors. Directory symlinks are followed, so a
+// directory that is one of its own ancestors is a loop and has nothing new to
+// find. Without this check, two symlinks back to an ancestor make the search
+// exponential.
+func (me *contentDirectoryService) objectHasChildrenBelow(
+	cdsObject object,
+	fileInfo fs.FileInfo,
+	ancestors []fs.FileInfo,
+) (ret bool, err error) {
 	if !fileInfo.IsDir() {
 		panic("Expected directory")
 	}
+	for _, ancestor := range ancestors {
+		if os.SameFile(ancestor, fileInfo) {
+			return false, nil
+		}
+	}
+	ancestors = append(ancestors[:len(ancestors):len(ancestors)], fileInfo)
 
 	files, err := cdsObject.readDir(me.FS)
 	if err != nil {
@@ -568,7 +597,7 @@ func (me *contentDirectoryService) objectHasChildren(
 	}
 	for _, fi := range files {
 		child := object{path.Join(cdsObject.Path, fi.Name()), me.RootObjectPath}
-		isCdsObj, err := me.isOfInterest(child, fi)
+		isCdsObj, err := me.isOfInterestBelow(child, fi, ancestors)
 		if err != nil {
 			return false, err
 		}
@@ -607,8 +636,9 @@ func (o object) ParentID() string {
 	return o.ID()
 }
 
-// This function exists rather than just calling os.(*File).Readdir because I
-// want to stat(), not lstat() each entry.
+// This function exists rather than just calling fs.ReadDir because I want to
+// stat(), not lstat() each entry, so symlinks are listed as what they point to
+// (#191).
 func (o *object) readDir(fsys fs.FS) (fis []fs.FileInfo, err error) {
 	dirFile, err := fs.ReadDir(fsys, o.Path)
 	if err != nil {
