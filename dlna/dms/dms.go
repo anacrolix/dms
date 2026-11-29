@@ -483,7 +483,7 @@ func (me *Server) serveDLNATranscode(w http.ResponseWriter, r *http.Request, pat
 	// it needs an absolute path. In dynamic mode path_ is a command, not a file.
 	transcodePath := path_
 	if !dynamicMode {
-		transcodePath = filepath.Join(me.rootPath, path_)
+		transcodePath = me.realFilePath(path_)
 	}
 	p, err := ts.Transcode(transcodePath, range_.Start, range_.End-range_.Start, logFile)
 	if err != nil {
@@ -663,12 +663,28 @@ func (me *Server) serviceControlHandler(w http.ResponseWriter, r *http.Request) 
 	}
 }
 
-func safeFilePath(root, given string) string {
-	return filepath.Join(root, filepath.Clean(given))
+// safeFilePath turns a client-supplied object path into a slash-separated path
+// relative to the media root, as used with Server.FS. The result never starts
+// with "/" or contains ".." elements, so it can't escape the root, either through
+// Server.FS or when joined to the real root for external tools like ffmpeg.
+// Backslashes are also treated as separators on Windows.
+func safeFilePath(given string) string {
+	p := strings.TrimPrefix(path.Clean("/"+filepath.ToSlash(given)), "/")
+	if p == "" {
+		return "."
+	}
+	return p
 }
 
+// filePath returns the media root relative path for a client-supplied path.
 func (s *Server) filePath(_path string) string {
-	return safeFilePath(s.RootObjectPath, _path)
+	return safeFilePath(_path)
+}
+
+// realFilePath returns the path on the real filesystem for a path returned by
+// filePath, for external tools that don't read through Server.FS.
+func (s *Server) realFilePath(fsPath string) string {
+	return filepath.Join(s.rootPath, filepath.FromSlash(fsPath))
 }
 
 func (me *Server) serveIcon(w http.ResponseWriter, r *http.Request) {
@@ -688,7 +704,7 @@ func (me *Server) serveIcon(w http.ResponseWriter, r *http.Request) {
 		args = append(args, "-t", strconv.Itoa(rand.Intn(100)))
 	}
 
-	args = append(args, "-i", filePath, "-o", "/dev/stdout", "-c"+c)
+	args = append(args, "-i", me.realFilePath(filePath), "-o", "/dev/stdout", "-c"+c)
 	cmd := exec.Command("ffmpegthumbnailer", args...)
 	// cmd.Stderr = os.Stderr
 	body, err := cmd.Output()
