@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Symlinked files and directories in the media root are listed again, so the FAQ's way of serving multiple directories works. This broke in v1.8.0 (#191). The search for playable items stops at symlinks back to an ancestor directory, which could otherwise make browsing hang.
+
 ---
 
 ## [v1.9.0] — 2026-11-29
