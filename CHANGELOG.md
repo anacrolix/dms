@@ -6,8 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+---
+
+## [v1.9.1] — 2026-12-02
+
 ### Fixed
-- Symlinked files and directories in the media root are listed again, so the FAQ's way of serving multiple directories works. This broke in v1.8.0 (#191). The search for playable items stops at symlinks back to an ancestor directory, which could otherwise make browsing hang.
+- Symlinked files and directories in the media root are listed again, so the FAQ's way of serving multiple directories works. This broke in v1.8.0 (#191). The search for playable items stops at symlinks back to an ancestor directory, which could otherwise make browsing hang (#203).
 
 ---
 
@@ -201,7 +205,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Go modules support
 - Initial tagged release
 
-[Unreleased]: https://github.com/anacrolix/dms/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/anacrolix/dms/compare/v1.9.1...HEAD
+[v1.9.1]: https://github.com/anacrolix/dms/compare/v1.9.0...v1.9.1
 [v1.9.0]: https://github.com/anacrolix/dms/compare/v1.8.0...v1.9.0
 [v1.8.0]: https://github.com/anacrolix/dms/compare/v1.7.2...v1.8.0
 [v1.7.2]: https://github.com/anacrolix/dms/compare/v1.7.1...v1.7.2
