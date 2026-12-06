@@ -297,6 +297,8 @@ type Server struct {
 	Logger              *slog.Logger
 	eventingLogger      *slog.Logger
 	FS                  fs.FS
+	// Folders served side by side, instead of RootObjectPath.
+	Folders []string
 }
 
 // UPnP SOAP service.
@@ -684,6 +686,10 @@ func (s *Server) filePath(_path string) string {
 // realFilePath returns the path on the real filesystem for a path returned by
 // filePath, for external tools that don't read through Server.FS.
 func (s *Server) realFilePath(fsPath string) string {
+	if f, ok := s.FS.(foldersFS); ok {
+		p, _ := f.realPath(fsPath)
+		return p
+	}
 	return filepath.Join(s.rootPath, filepath.FromSlash(fsPath))
 }
 
@@ -994,8 +1000,15 @@ func (s *Server) initServices() (err error) {
 
 func (srv *Server) Init() (err error) {
 	if srv.FS == nil {
-		fsys := os.DirFS(srv.RootObjectPath)
-		srv.FS = fsys
+		if srv.Folders != nil {
+			srv.FS, err = newFoldersFS(srv.Folders)
+			if err != nil {
+				return
+			}
+		} else {
+			fsys := os.DirFS(srv.RootObjectPath)
+			srv.FS = fsys
+		}
 	}
 	srv.rootPath = srv.RootObjectPath
 	srv.RootObjectPath = "./"

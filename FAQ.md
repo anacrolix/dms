@@ -63,13 +63,16 @@ Config file keys match the flag names (camelCase). Note: `allowedIps` in config 
 
 ### How do I serve multiple directories?
 
-dms serves a single root path. To serve multiple directories, create a parent directory and use symlinks:
+List them as `folders` in the config file, or with `-folders` for each. Each is shown as a top level folder under its own name, unlike `path`, which shows its folder's contents at the top level:
 
-```bash
-mkdir ~/media
-ln -s /path/to/movies ~/media/movies
-ln -s /path/to/music ~/media/music
-dms -path ~/media
+```json
+{
+  "folders": ["/path/to/movies", "/path/to/music"]
+}
+```
+
+```
+dms -folders /path/to/movies -folders /path/to/music
 ```
 
 ### How do I restrict which clients can connect?

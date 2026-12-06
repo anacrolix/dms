@@ -34,6 +34,7 @@ var defaultIcon []byte
 
 type dmsConfig struct {
 	Path                string
+	Folders             []string
 	IfName              string
 	Http                string
 	FriendlyName        string
@@ -129,6 +130,10 @@ func main() {
 
 func mainErr() error {
 	path := flag.String("path", config.Path, "browse root path")
+	flag.Func("folders", "folder to serve as a top level folder, repeated for each", func(folder string) error {
+		config.Folders = append(config.Folders, folder)
+		return nil
+	})
 	ifName := flag.String("ifname", config.IfName, "specific SSDP network interface")
 	http := flag.String("http", config.Http, "http server port")
 	friendlyName := flag.String("friendlyName", config.FriendlyName, "server friendly name")
@@ -189,7 +194,13 @@ func mainErr() error {
 
 	logger.Info("device icon sizes", "sizes", config.DeviceIconSizes)
 	logger.Info("allowed ip nets", "nets", config.AllowedIpNets)
-	logger.Info("serving folder", "path", config.Path)
+	if config.Folders == nil {
+		logger.Info("serving folder", "path", config.Path)
+	}
+	for i, p := range config.Folders {
+		config.Folders[i], _ = filepath.Abs(p)
+		logger.Info("serving folder", "path", config.Folders[i])
+	}
 	if config.AllowDynamicStreams {
 		logger.Info("dynamic streams ARE allowed")
 	}
@@ -251,6 +262,7 @@ func mainErr() error {
 		}(),
 		FriendlyName:        config.FriendlyName,
 		RootObjectPath:      filepath.Clean(config.Path),
+		Folders:             config.Folders,
 		FFProbeCache:        cache,
 		LogHeaders:          config.LogHeaders,
 		NoTranscode:         config.NoTranscode,
