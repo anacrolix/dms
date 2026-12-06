@@ -53,6 +53,7 @@ type dmsConfig struct {
 	AllowedIpNets       []*net.IPNet `json:"-"` // Parsed IP networks, not directly from JSON
 	AllowDynamicStreams bool
 	TranscodeLogPattern string
+	LogLevel            slog.Level
 }
 
 func (config *dmsConfig) load(configPath string) {
@@ -148,6 +149,7 @@ func mainErr() error {
 	flag.BoolVar(&config.IgnoreUnreadable, "ignoreUnreadable", false, "ignore unreadable files and directories")
 	ignorePaths := flag.String("ignore", "", "comma separated list of directories to ignore (i.e. thumbnails,thumbs)")
 	flag.BoolVar(&config.AllowDynamicStreams, "allowDynamicStreams", false, "activate support for dynamic streams described via .dms.json metadata files")
+	flag.TextVar(&config.LogLevel, "logLevel", config.LogLevel, "log level: debug, info, warn or error")
 
 	flag.Parse()
 	if flag.NArg() != 0 {
@@ -186,6 +188,7 @@ func mainErr() error {
 			config.AllowedIpNets = makeIpNets(config.AllowedIps)
 		}
 	}
+	slog.SetLogLoggerLevel(config.LogLevel)
 
 	logger.Info("device icon sizes", "sizes", config.DeviceIconSizes)
 	logger.Info("allowed ip nets", "nets", config.AllowedIpNets)
