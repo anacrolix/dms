@@ -75,6 +75,14 @@ List them as `folders` in the config file, or with `-folders` for each. Each is 
 dms -folders /path/to/movies -folders /path/to/music
 ```
 
+In the config file, they can be shown under other names:
+
+```json
+{
+  "folders": {"/path/to/movies": "Films", "/path/to/music": ""}
+}
+```
+
 ### How do I restrict which clients can connect?
 
 Use `-allowedIps` with a comma-separated list of IPs or CIDR ranges:

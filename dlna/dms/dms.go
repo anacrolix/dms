@@ -297,8 +297,9 @@ type Server struct {
 	Logger              *slog.Logger
 	eventingLogger      *slog.Logger
 	FS                  fs.FS
-	// Folders served side by side, instead of RootObjectPath.
-	Folders []string
+	// Folders served side by side instead of RootObjectPath, each with its
+	// name (empty: the folder's own).
+	Folders map[string]string
 }
 
 // UPnP SOAP service.

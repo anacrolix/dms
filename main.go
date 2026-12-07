@@ -34,7 +34,7 @@ var defaultIcon []byte
 
 type dmsConfig struct {
 	Path                string
-	Folders             []string
+	Folders             folders
 	IfName              string
 	Http                string
 	FriendlyName        string
@@ -54,6 +54,29 @@ type dmsConfig struct {
 	AllowedIpNets       []*net.IPNet `json:"-"` // Parsed IP networks, not directly from JSON
 	AllowDynamicStreams bool
 	TranscodeLogPattern string
+}
+
+// folders are a list of folders, or an object of folders and their names.
+type folders map[string]string
+
+func (f *folders) UnmarshalJSON(b []byte) error {
+	if len(b) > 0 && b[0] == '[' {
+		var list []string
+		if err := json.Unmarshal(b, &list); err != nil {
+			return err
+		}
+		*f = make(folders)
+		for _, p := range list {
+			(*f)[p] = ""
+		}
+		return nil
+	}
+	var named map[string]string
+	if err := json.Unmarshal(b, &named); err != nil {
+		return err
+	}
+	*f = named
+	return nil
 }
 
 func (config *dmsConfig) load(configPath string) {
@@ -131,7 +154,10 @@ func main() {
 func mainErr() error {
 	path := flag.String("path", config.Path, "browse root path")
 	flag.Func("folders", "folder to serve as a top level folder, repeated for each", func(folder string) error {
-		config.Folders = append(config.Folders, folder)
+		if config.Folders == nil {
+			config.Folders = make(folders)
+		}
+		config.Folders[folder] = ""
 		return nil
 	})
 	ifName := flag.String("ifname", config.IfName, "specific SSDP network interface")
@@ -196,10 +222,14 @@ func mainErr() error {
 	logger.Info("allowed ip nets", "nets", config.AllowedIpNets)
 	if config.Folders == nil {
 		logger.Info("serving folder", "path", config.Path)
-	}
-	for i, p := range config.Folders {
-		config.Folders[i], _ = filepath.Abs(p)
-		logger.Info("serving folder", "path", config.Folders[i])
+	} else {
+		abs := make(folders)
+		for p, name := range config.Folders {
+			p, _ = filepath.Abs(p)
+			abs[p] = name
+			logger.Info("serving folder", "path", p, "name", name)
+		}
+		config.Folders = abs
 	}
 	if config.AllowDynamicStreams {
 		logger.Info("dynamic streams ARE allowed")

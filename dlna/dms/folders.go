@@ -12,42 +12,48 @@ import (
 )
 
 // foldersFS serves several folders side by side. It maps their names to
-// their parents.
+// them.
 type foldersFS map[string]string
 
-func newFoldersFS(paths []string) (foldersFS, error) {
+func newFoldersFS(folders map[string]string) (foldersFS, error) {
 	r := make(foldersFS)
-	for _, p := range paths {
-		p = filepath.Clean(p)
-		name := filepath.Base(p)
-		if !fs.ValidPath(name) || name == "." || strings.ContainsRune(name, filepath.Separator) {
-			return nil, fmt.Errorf("no name for %q", p)
+	for dir, name := range folders {
+		dir = filepath.Clean(dir)
+		if name == "" {
+			name = filepath.Base(dir)
+		}
+		if !fs.ValidPath(name) || name == "." || strings.Contains(name, "/") || strings.ContainsRune(name, filepath.Separator) {
+			return nil, fmt.Errorf("no name for %q", dir)
 		}
 		if other, ok := r[name]; ok {
-			return nil, fmt.Errorf("%q and %q have the same name", filepath.Join(other, name), p)
+			return nil, fmt.Errorf("%q and %q have the same name", other, dir)
 		}
-		r[name] = filepath.Dir(p)
+		r[name] = dir
 	}
 	return r, nil
 }
 
-func (r foldersFS) parent(name string) (string, error) {
+func (r foldersFS) split(name string) (dir, rest string, err error) {
 	if !fs.ValidPath(name) {
-		return "", fs.ErrInvalid
+		return "", "", fs.ErrInvalid
 	}
-	parent, ok := r[strings.SplitN(name, "/", 2)[0]]
+	top, rest, _ := strings.Cut(name, "/")
+	dir, ok := r[top]
 	if !ok {
-		return "", fs.ErrNotExist
+		return "", "", fs.ErrNotExist
 	}
-	return parent, nil
+	if rest == "" {
+		rest = "."
+	}
+	return dir, rest, nil
 }
 
 func (r foldersFS) realPath(name string) (string, error) {
-	parent, err := r.parent(name)
+	dir, rest, err := r.split(name)
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(parent, filepath.FromSlash(name)), nil
+	return filepath.Join(dir, filepath.FromSlash(rest)), nil
 }
 
 func (r foldersFS) Open(name string) (fs.File, error) {
@@ -60,11 +66,46 @@ func (r foldersFS) Open(name string) (fs.File, error) {
 		}
 		return d, nil
 	}
-	parent, err := r.parent(name)
+	dir, rest, err := r.split(name)
 	if err != nil {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
 	}
-	return os.DirFS(parent).Open(name)
+	f, err := os.DirFS(dir).Open(rest)
+	if err != nil {
+		// The error names the path in r, not in the folder.
+		var pathErr *fs.PathError
+		if errors.As(err, &pathErr) {
+			pathErr.Path = name
+		}
+		return nil, err
+	}
+	if rest != "." {
+		return f, nil
+	}
+	return namedDir{f.(fs.ReadDirFile), name}, nil
+}
+
+// namedDir gives a top level folder its name in r.
+type namedDir struct {
+	fs.ReadDirFile
+	name string
+}
+
+func (d namedDir) Stat() (fs.FileInfo, error) {
+	fi, err := d.ReadDirFile.Stat()
+	if err != nil {
+		return nil, err
+	}
+	return namedInfo{fi, d.name}, nil
+}
+
+type namedInfo struct {
+	fs.FileInfo
+	name string
+}
+
+func (i namedInfo) Name() string {
+	return i.name
 }
 
 // virtualRoot is the top level, which isn't a folder on the disk.

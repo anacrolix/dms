@@ -19,18 +19,18 @@ func TestFoldersFS(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r, err := newFoldersFS([]string{music, videos})
+	r, err := newFoldersFS(map[string]string{music: "audio", videos: ""})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := fstest.TestFS(r, "music/song.ogg", "videos/b/clip.mp4"); err != nil {
+	if err := fstest.TestFS(r, "audio/song.ogg", "videos/b/clip.mp4"); err != nil {
 		t.Fatal(err)
 	}
-	p, err := r.realPath("videos/b/clip.mp4")
-	if err != nil || p != filepath.Join(videos, "b", "clip.mp4") {
-		t.Errorf("expected the file in %q but got %q, %v", videos, p, err)
+	p, err := r.realPath("audio/song.ogg")
+	if err != nil || p != filepath.Join(music, "song.ogg") {
+		t.Errorf("expected the file in %q but got %q, %v", music, p, err)
 	}
-	if _, err := newFoldersFS([]string{music, filepath.Join(dir, "b", "music")}); err == nil {
+	if _, err := newFoldersFS(map[string]string{music: "", videos: "music"}); err == nil {
 		t.Error("expected an error for two folders named music")
 	}
 }
