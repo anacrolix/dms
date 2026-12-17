@@ -41,14 +41,21 @@ func transcodePipe(args []string, stderr io.Writer) (r io.ReadCloser, err error)
 
 // Return a series of ffmpeg arguments that pick specific codecs for specific
 // streams. This requires use of the -map flag.
-func streamArgs(s map[string]interface{}) (ret []string) {
-	defer func() {
-		if len(ret) != 0 {
-			ret = append(ret, []string{
-				"-map", "0:" + strconv.Itoa(int(s["index"].(float64))),
-			}...)
-		}
-	}()
+func streamArgs(s map[string]interface{}) ([]string, error) {
+	args := codecArgs(s)
+	if len(args) == 0 {
+		return nil, nil
+	}
+	index, err := ffprobe.AnyAsFloat64(s["index"])
+	if err != nil {
+		return nil, fmt.Errorf("reading stream index: %w", err)
+	}
+	return append(args, "-map", "0:"+strconv.Itoa(int(index))), nil
+}
+
+// Return the ffmpeg codec arguments for a stream. A stream type without any
+// is left out of the output.
+func codecArgs(s map[string]interface{}) (ret []string) {
 	switch s["codec_type"] {
 	case "video":
 		/*
@@ -92,7 +99,11 @@ func Transcode(path string, start, length time.Duration, stderr io.Writer) (r io
 		return
 	}
 	for _, s := range info.Streams {
-		args = append(args, streamArgs(s)...)
+		sArgs, err := streamArgs(s)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, sArgs...)
 	}
 	args = append(args, []string{"-f", "mpegts", "pipe:"}...)
 	return transcodePipe(args, stderr)
