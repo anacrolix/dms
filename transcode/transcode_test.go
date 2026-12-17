@@ -46,9 +46,28 @@ func TestStreamArgs(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := streamArgs(tc.stream)
+			got, err := streamArgs(tc.stream)
+			if err != nil {
+				t.Fatalf("streamArgs() error: %v", err)
+			}
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("streamArgs() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// An ffmpeg command without the stream's -map would drop the stream or pick
+// streams on its own, so an index that cannot be read is an error.
+func TestStreamArgsUnreadableIndex(t *testing.T) {
+	for name, stream := range map[string]map[string]any{
+		"missing": {"codec_type": "video"},
+		"string":  {"index": "0", "codec_type": "video"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := streamArgs(stream)
+			if err == nil {
+				t.Fatalf("streamArgs() = %q, want an error", got)
 			}
 		})
 	}
