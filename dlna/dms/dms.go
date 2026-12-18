@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"io/ioutil"
+
 	"log/slog"
 	"math/rand"
 	"net"
@@ -244,16 +244,17 @@ type Icon struct {
 }
 
 type Server struct {
-	HTTPConn               net.Listener
-	FriendlyName           string
-	Interfaces             []net.Interface
-	httpServeMux           *http.ServeMux
-	RootObjectPath         string
+	catalog        catalogEvents
+	HTTPConn       net.Listener
+	FriendlyName   string
+	Interfaces     []net.Interface
+	httpServeMux   *http.ServeMux
+	RootObjectPath string
 	// Real filesystem root, captured from RootObjectPath during Init before it
 	// is reset to "./". Used to resolve absolute paths for external tools
 	// (ffmpeg), which run with dms's working directory rather than the media
 	// root.
-	rootPath string
+	rootPath               string
 	OnBrowseDirectChildren func(path string, rootObjectPath string, host, userAgent string) (ret []interface{}, err error)
 	OnBrowseMetadata       func(path string, rootObjectPath string, host, userAgent string) (ret interface{}, err error)
 	rootDescXML            []byte
@@ -724,7 +725,7 @@ func (me *Server) serveSubtitle(w http.ResponseWriter, r *http.Request) {
 	http.ServeFileFS(w, r, me.FS, subtitleFilePath)
 }
 
-func (server *Server) contentDirectoryInitialEvent(urls []*url.URL, sid string) {
+func (server *Server) sendCatalogEvent(urls []*url.URL, sid string, seq, id uint32) {
 	body := xmlMarshalOrPanic(upnp.PropertySet{
 		Properties: []upnp.Property{
 			{
@@ -732,7 +733,7 @@ func (server *Server) contentDirectoryInitialEvent(urls []*url.URL, sid string) 
 					XMLName: xml.Name{
 						Local: "SystemUpdateID",
 					},
-					Value: "0",
+					Value: strconv.FormatUint(uint64(id), 10),
 				},
 			},
 			// upnp.Property{
@@ -753,7 +754,7 @@ func (server *Server) contentDirectoryInitialEvent(urls []*url.URL, sid string) 
 		Space: "urn:schemas-upnp-org:event-1-0",
 	})
 	body = append([]byte(`<?xml version="1.0"?>`+"\n"), body...)
-	server.eventingLogger.Info("initial event", "body", string(body))
+	server.eventingLogger.Debug("catalog event", "body", string(body))
 	for _, _url := range urls {
 		bodyReader := bytes.NewReader(body)
 		req, err := http.NewRequest("NOTIFY", _url.String(), bodyReader)
@@ -765,19 +766,19 @@ func (server *Server) contentDirectoryInitialEvent(urls []*url.URL, sid string) 
 		req.Header["NT"] = []string{"upnp:event"}
 		req.Header["NTS"] = []string{"upnp:propchange"}
 		req.Header["SID"] = []string{sid}
-		req.Header["SEQ"] = []string{"0"}
+		req.Header["SEQ"] = []string{strconv.FormatUint(uint64(seq), 10)}
 		// req.Header["TRANSFER-ENCODING"] = []string{"chunked"}
 		// req.ContentLength = int64(bodyReader.Len())
 		server.eventingLogger.Info("notify request header", "header", req.Header)
 		server.eventingLogger.Info("starting notify")
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := catalogClient.Do(req)
 		server.eventingLogger.Info("finished notify")
 		if err != nil {
 			slog.Info("could not notify", "url", _url.String(), "error", err)
 			continue
 		}
 		server.eventingLogger.Info("notify response", "response", resp)
-		b, _ := ioutil.ReadAll(resp.Body)
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 		server.eventingLogger.Info("notify response body", "body", string(b))
 		resp.Body.Close()
 	}
@@ -804,32 +805,7 @@ func (server *Server) contentDirectoryEventSubHandler(w http.ResponseWriter, r *
 		server.eventingLogger.Info("stalled subscribe connection went away", "duration", time.Since(t))
 		return
 	}
-	// The following code is a work in progress. It partially implements
-	// the spec on eventing but hasn't been completed as I have nothing to
-	// test it with.
-	server.eventingLogger.Info("event subscription", "header", r.Header)
-	service := server.services["ContentDirectory"]
-	server.eventingLogger.Info("event subscription request", "remote_addr", r.RemoteAddr, "method", r.Method, "sid", r.Header.Get("SID"))
-	if r.Method == "SUBSCRIBE" && r.Header.Get("SID") == "" {
-		urls := upnp.ParseCallbackURLs(r.Header.Get("CALLBACK"))
-		server.eventingLogger.Info("callback urls", "urls", urls)
-		var timeout int
-		fmt.Sscanf(r.Header.Get("TIMEOUT"), "Second-%d", &timeout)
-		server.eventingLogger.Info("event subscription timeout", "timeout", timeout, "header", r.Header.Get("TIMEOUT"))
-		sid, timeout, _ := service.Subscribe(urls, timeout)
-		w.Header()["SID"] = []string{sid}
-		w.Header()["TIMEOUT"] = []string{fmt.Sprintf("Second-%d", timeout)}
-		// TODO: Shouldn't have to do this to get headers logged.
-		w.WriteHeader(http.StatusOK)
-		go func() {
-			time.Sleep(100 * time.Millisecond)
-			server.contentDirectoryInitialEvent(urls, sid)
-		}()
-	} else if r.Method == "SUBSCRIBE" {
-		http.Error(w, "meh", http.StatusPreconditionFailed)
-	} else {
-		server.eventingLogger.Info("unhandled event method", "method", r.Method)
-	}
+	server.catalog.handle(server, w, r)
 }
 
 func (server *Server) serveDynamicStream(w http.ResponseWriter, r *http.Request, metadataPath string) error {
@@ -993,6 +969,7 @@ func (s *Server) initServices() (err error) {
 }
 
 func (srv *Server) Init() (err error) {
+	srv.catalog.id.Store(uint32(time.Now().UnixMilli()))
 	if srv.FS == nil {
 		fsys := os.DirFS(srv.RootObjectPath)
 		srv.FS = fsys
@@ -1101,6 +1078,9 @@ func (srv *Server) Run() (err error) {
 }
 
 func (srv *Server) Close() (err error) {
+	srv.catalog.mu.Lock()
+	srv.catalog.subs = nil
+	srv.catalog.mu.Unlock()
 	close(srv.closed)
 	err = srv.HTTPConn.Close()
 	<-srv.ssdpStopped
