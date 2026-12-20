@@ -9,12 +9,25 @@ import (
 	"os/exec"
 	"runtime"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/anacrolix/ffprobe"
 
 	. "github.com/anacrolix/dms/misc"
 )
+
+// pipeReader is the reader of a command's output, which knows whether it was
+// closed.
+type pipeReader struct {
+	*io.PipeReader
+	closed atomic.Bool
+}
+
+func (r *pipeReader) Close() error {
+	r.closed.Store(true)
+	return r.PipeReader.Close()
+}
 
 // Invokes an external command and returns a reader from its stdout. The
 // command is waited on asynchronously. The output goes through an io.Pipe,
@@ -25,6 +38,7 @@ func transcodePipe(args []string, stderr io.Writer) (io.ReadCloser, error) {
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Stderr = stderr
 	pr, pw := io.Pipe()
+	r := &pipeReader{PipeReader: pr}
 	cmd.Stdout = pw
 	if err := cmd.Start(); err != nil {
 		pw.Close()
@@ -33,11 +47,17 @@ func transcodePipe(args []string, stderr io.Writer) (io.ReadCloser, error) {
 	go func() {
 		err := cmd.Wait()
 		if err != nil {
-			slog.Info("command failed", "args", args, "error", err)
+			if r.closed.Load() {
+				// The reader went away (a client stopped or seeked), and
+				// the command failed writing to it.
+				slog.Debug("command stopped", "args", args, "error", err)
+			} else {
+				slog.Info("command failed", "args", args, "error", err)
+			}
 		}
 		pw.Close()
 	}()
-	return pr, nil
+	return r, nil
 }
 
 // Return a series of ffmpeg arguments that pick specific codecs for specific
