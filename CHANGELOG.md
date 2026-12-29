@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Video items show their probed resolution again, in the original resource and in the transcoded ones. The probe's result was assigned to a shadowed variable, so the resolution was always empty.
+
 ---
 
 ## [v1.9.1] — 2026-12-02
