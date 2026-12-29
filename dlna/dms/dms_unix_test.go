@@ -4,6 +4,7 @@
 package dms
 
 import (
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -123,5 +124,54 @@ func TestSymlinkLoopsTerminate(t *testing.T) {
 	}
 	if got := cds.objectChildCount(object{Path: "a/x", RootObjectPath: "./"}); got != 5 {
 		t.Fatalf("a/x child count = %d, want 5", got)
+	}
+}
+
+// openCountingFS counts the calls that reach the file system (fs.Stat and
+// fs.ReadDir fall back to Open).
+type openCountingFS struct {
+	fs.FS
+	opens *int
+}
+
+func (c openCountingFS) Open(name string) (fs.File, error) {
+	*c.opens++
+	return c.FS.Open(name)
+}
+
+// The search for a playable item doesn't stat each regular file in a folder: the
+// listing has its type. A broken symlink is skipped.
+func TestSearchForPlayableItemsSkipsStats(t *testing.T) {
+	root := t.TempDir()
+	album := filepath.Join(root, "album")
+	if err := os.Mkdir(album, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 20; i++ {
+		if err := os.WriteFile(filepath.Join(album, fmt.Sprintf("notes%02d.txt", i)), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(root, "nowhere"), filepath.Join(album, "broken.flac")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(album, "song.flac"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opens := 0
+	cds := newSymlinkTestCDS(root)
+	cds.FS = openCountingFS{cds.FS, &opens}
+	fi, err := fs.Stat(cds.FS, "album")
+	if err != nil {
+		t.Fatal(err)
+	}
+	opens = 0
+	found, err := cds.objectHasChildren(object{Path: "album", RootObjectPath: "./"}, fi)
+	if err != nil || !found {
+		t.Fatalf("found %v, err %v; want a playable item", found, err)
+	}
+	// The listing, and a stat of the broken symlink.
+	if opens > 2 {
+		t.Errorf("%d file system calls for a folder of 22 entries, want at most 2", opens)
 	}
 }
