@@ -529,16 +529,29 @@ func (me *contentDirectoryService) isOfInterestBelow(
 		me.Logger.Info("ignored: non-regular file", "path", cdsObject.FilePath())
 		return
 	}
+	return me.isMediaFile(entryFilePath)
+}
 
+// isOfInterestFile is isOfInterest for an entry known to be a regular file
+// (from a directory listing), without a stat.
+func (me *contentDirectoryService) isOfInterestFile(cdsObject object) (ret bool, err error) {
+	entryFilePath := cdsObject.FilePath()
+	ignored, err := me.IgnorePath(entryFilePath)
+	if err != nil || ignored {
+		return
+	}
+	if me.AllowDynamicStreams && strings.HasSuffix(entryFilePath, dmsMetadataSuffix) {
+		return true, nil
+	}
+	return me.isMediaFile(entryFilePath)
+}
+
+func (me *contentDirectoryService) isMediaFile(entryFilePath string) (bool, error) {
 	mimeType, err := MimeTypeByPath(me.FS, entryFilePath)
 	if err != nil {
-		return
+		return false, err
 	}
-
-	if !mimeType.IsMedia() {
-		return
-	}
-	return true, nil
+	return mimeType.IsMedia(), nil
 }
 
 // Returns the number of children this object has, such as for a container.
@@ -591,13 +604,26 @@ func (me *contentDirectoryService) objectHasChildrenBelow(
 	}
 	ancestors = append(ancestors[:len(ancestors):len(ancestors)], fileInfo)
 
-	files, err := cdsObject.readDir(me.FS)
+	// The listing's entry types spare a stat for each regular file: in a folder
+	// of tracks, only directories and symlinks need one. On a network mount, the
+	// stats were most of the cost of browsing a folder of folders.
+	entries, err := fs.ReadDir(me.FS, cdsObject.Path)
 	if err != nil {
 		return
 	}
-	for _, fi := range files {
-		child := object{path.Join(cdsObject.Path, fi.Name()), me.RootObjectPath}
-		isCdsObj, err := me.isOfInterestBelow(child, fi, ancestors)
+	for _, entry := range entries {
+		child := object{path.Join(cdsObject.Path, entry.Name()), me.RootObjectPath}
+		var isCdsObj bool
+		if entry.Type().IsRegular() {
+			isCdsObj, err = me.isOfInterestFile(child)
+		} else {
+			fi, statErr := fs.Stat(me.FS, child.Path)
+			if statErr != nil {
+				// A broken symlink: neither a directory nor a regular file.
+				continue
+			}
+			isCdsObj, err = me.isOfInterestBelow(child, fi, ancestors)
+		}
 		if err != nil {
 			return false, err
 		}

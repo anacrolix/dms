@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Browsing a folder of folders makes far fewer file system calls, which counts on network mounts: the search for a playable item in each subfolder no longer stats every regular file, as the directory listing has its type. A root of 800 artist folders (1,200 albums, 12,000 tracks) took about 20,400 calls per Browse request, now 7,200.
+
 ---
 
 ## [v1.9.1] — 2026-12-02
