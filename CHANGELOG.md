@@ -8,6 +8,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [v1.9.2] — 2027-01-02
+
+A batch of media-handling fixes: ffprobe now succeeds for more file names, videos report their resolution, several transcodes that failed or were cut short work again, and seeking from Windows Media Player works. Thanks to @maryo for all of them.
+
+### Added
+- `-logLevel` flag (or `logLevel` in the config file) taking `debug`, `info`, `warn` or `error`; until now dms always logged at info, so debug messages were never shown (#213, closes #126)
+- Common video and audio extensions (mkv, mp4, avi, flac, opus, m2ts and more) are registered with fixed MIME types, so items are recognised the same way on every system instead of depending on the host's MIME table (#214)
+
+### Changed
+- `.ts` files are now served as `video/mpeg` (was `video/mp2t` since v1.9.0), and `.m2ts`/`.mts`/`.m2t` as `video/vnd.dlna.mpeg-tts` (#214)
+
+### Fixed
+- ffprobe works on files whose names contain `+`, `#` or `&`; before, the probe failed and the failure was cached, so such files had no duration or codecs (#206)
+- Videos report their resolution again (#208)
+- `TimeSeekRange.dlna.org` accepts npt times in plain seconds (as Windows Media Player 12 sends) and `h:mm:ss` without milliseconds, so seeking works for those clients (#209)
+- The `t` (MPEG_PS_PAL) transcode, offered for every video, no longer panics on the stream index (#211)
+- The VP8 transcode runs ffmpeg with libvpx in realtime mode instead of avconv, which few systems still have (#212, closes #93)
+- The ffprobe cache is saved on Windows; previously the first save always failed so nothing was ever cached (#207)
+- Short transcodes are no longer truncated when ffmpeg exits before its output is read (#217)
+
+---
+
 ## [v1.9.1] — 2026-12-02
 
 ### Fixed
@@ -205,7 +227,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Go modules support
 - Initial tagged release
 
-[Unreleased]: https://github.com/anacrolix/dms/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/anacrolix/dms/compare/v1.9.2...HEAD
+[v1.9.2]: https://github.com/anacrolix/dms/compare/v1.9.1...v1.9.2
 [v1.9.1]: https://github.com/anacrolix/dms/compare/v1.9.0...v1.9.1
 [v1.9.0]: https://github.com/anacrolix/dms/compare/v1.8.0...v1.9.0
 [v1.8.0]: https://github.com/anacrolix/dms/compare/v1.7.2...v1.8.0
