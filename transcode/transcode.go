@@ -101,7 +101,7 @@ func Transcode(path string, start, length time.Duration, stderr io.Writer) (r io
 // Returns a stream of Chromecast supported VP8.
 func VP8Transcode(path string, start, length time.Duration, stderr io.Writer) (r io.ReadCloser, err error) {
 	args := []string{
-		"avconv",
+		"ffmpeg",
 		"-threads", strconv.FormatInt(int64(runtime.NumCPU()), 10),
 		"-async", "1",
 		"-ss", FormatDurationSexagesimal(start),
@@ -113,8 +113,8 @@ func VP8Transcode(path string, start, length time.Duration, stderr io.Writer) (r
 	}
 	args = append(args, []string{
 		"-i", path,
-		// "-deadline", "good",
-		// "-c:v", "libvpx", "-crf", "10",
+		"-deadline", "realtime", "-cpu-used", "4",
+		"-c:v", "libvpx", "-crf", "10", "-b:v", "10M",
 		"-f", "webm",
 		"pipe:",
 	}...)
