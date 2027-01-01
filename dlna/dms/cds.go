@@ -235,7 +235,8 @@ func (me *contentDirectoryService) cdsObjectToUpnpavObject(
 		resDuration   string
 	)
 	if !me.NoProbe {
-		ffInfo, probeErr := me.ffmpegProbe(entryFilePath)
+		var probeErr error
+		ffInfo, probeErr = me.ffmpegProbe(entryFilePath)
 		switch probeErr {
 		case nil:
 			if ffInfo != nil {
@@ -258,8 +259,14 @@ func (me *contentDirectoryService) cdsObjectToUpnpavObject(
 				if strm["codec_type"] != "video" {
 					continue
 				}
-				width := strm["width"]
-				height := strm["height"]
+				width, err := ffprobe.AnyAsFloat64(strm["width"])
+				if err != nil {
+					continue
+				}
+				height, err := ffprobe.AnyAsFloat64(strm["height"])
+				if err != nil {
+					continue
+				}
 				return fmt.Sprintf("%.0fx%.0f", width, height)
 			}
 		}
