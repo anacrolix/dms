@@ -259,7 +259,7 @@ dms -path ~/media            # may not work in all shells
 
 ### How do I get more verbose log output?
 
-There is no `-verbose` flag currently (#126). Run with `-logHeaders` to see HTTP request/response headers. Transcode logs go to `~/.dms/log/` by default; change with `-transcodeLogPattern`.
+Run with `-logLevel debug` (or `"logLevel": "debug"` in the config file). Run with `-logHeaders` to see HTTP request/response headers. Transcode logs go to `~/.dms/log/` by default; change with `-transcodeLogPattern`.
 
 ### How do I disable transcode logging?
 
