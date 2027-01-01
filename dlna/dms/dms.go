@@ -270,7 +270,10 @@ type Server struct {
 	ForceTranscodeTo string
 	// Disable media probing with ffprobe
 	NoProbe bool
-	Icons   []Icon
+	// Other forms of items that renderers can ask for instead of the media, by
+	// content negotiation on the resource URL (representation.go).
+	Representations []Representation
+	Icons           []Icon
 	// Stall event subscription requests until they drop. A workaround for
 	// some bad clients.
 	StallEventSubscribe bool
@@ -899,6 +902,9 @@ func (server *Server) initMux(mux *http.ServeMux) {
 				http.Error(w, "dynamic streams are disabled", http.StatusNotFound)
 				return
 			}
+		}
+		if server.serveRepresentation(w, r, filePath) {
+			return
 		}
 		var k string
 		if server.ForceTranscodeTo != "" {

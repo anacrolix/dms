@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `Representations` option on `dms.Server`: other forms of an item, such as a stream URL that an external tool opens for it, which a renderer asks for by naming their MIME type in the `Accept` header of its request for the item's resource URL. Other requests, including those that accept only by wildcard, get the media as before, now with `Vary: Accept`.
+
 ---
 
 ## [v1.9.1] — 2026-12-02
