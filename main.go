@@ -16,7 +16,6 @@ import (
 	"os/signal"
 	"os/user"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -355,15 +354,7 @@ func (cache *fFprobeCache) save(path string) error {
 		os.Remove(f.Name())
 		return err
 	}
-	if runtime.GOOS == "windows" {
-		err = os.Remove(path)
-		if err == os.ErrNotExist {
-			err = nil
-		}
-	}
-	if err == nil {
-		err = os.Rename(f.Name(), path)
-	}
+	err = os.Rename(f.Name(), path)
 	if err == nil {
 		slog.Info("saved cache", "count", len(items))
 	} else {
