@@ -43,9 +43,9 @@ func transcodePipe(args []string, stderr io.Writer) (r io.ReadCloser, err error)
 // streams. This requires use of the -map flag.
 func streamArgs(s map[string]interface{}) (ret []string) {
 	defer func() {
-		if len(ret) != 0 {
+		if index, err := ffprobe.AnyAsFloat64(s["index"]); len(ret) != 0 && err == nil {
 			ret = append(ret, []string{
-				"-map", "0:" + strconv.Itoa(int(s["index"].(float64))),
+				"-map", "0:" + strconv.Itoa(int(index)),
 			}...)
 		}
 	}()
